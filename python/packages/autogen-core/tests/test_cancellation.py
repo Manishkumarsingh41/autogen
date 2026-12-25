@@ -158,3 +158,25 @@ async def test_nested_cancellation_inner_called() -> None:
     long_running_agent = await runtime.try_get_underlying_agent_instance(long_running_id, type=LongRunningAgent)
     assert long_running_agent.called
     assert long_running_agent.cancelled
+
+
+def test_callback_can_check_token_state() -> None:
+    token = CancellationToken()
+    seen: list[bool] = []
+    token.add_callback(lambda: seen.append(token.is_cancelled()))
+    token.cancel()
+    assert seen == [True]
+
+
+def test_one_failing_callback_does_not_stop_the_rest() -> None:
+    token = CancellationToken()
+    seen: list[str] = []
+
+    def fail() -> None:
+        raise RuntimeError("boom")
+
+    token.add_callback(fail)
+    token.add_callback(lambda: seen.append("ran"))
+    with pytest.raises(RuntimeError, match="boom"):
+        token.cancel()
+    assert seen == ["ran"]
